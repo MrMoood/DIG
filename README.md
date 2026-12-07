@@ -37,6 +37,18 @@ node scripts/create-user.mjs --name <name> --remote
 API calls send `Authorization: Bearer <key>`. `GET /api/me` returns the
 user's name and active crate. Run tests with `npm test`.
 
+## Capture
+
+`POST /api/capture` (Bearer key) accepts JSON `{"text", "url"}`, multipart
+with an `image` file, a raw image body, or plain text. The raw capture is
+stored first; then a clean "Artist - Title" is parsed directly, while links
+(page meta + oEmbed), free text and images go to Gemini (`src/config.ts`).
+Songs are saved to the active crate and flagged `needs_review` for low
+confidence, several songs, duplicates, or `no_match` (a placeholder song
+holding the raw text, so the review queue only lists songs). The response is
+`{message, songs, needs_review, capture_id}`; `message` is the one-line
+notification for the Shortcut.
+
 ## Development
 
 ```txt

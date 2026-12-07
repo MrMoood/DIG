@@ -34,7 +34,9 @@ export async function findUserByKey(db: D1Database, key: string): Promise<AuthUs
     .first<AuthUser>();
 }
 
-export type AuthEnv = { Bindings: CloudflareBindings; Variables: { user: AuthUser } };
+// GEMINI_API_KEY is a Worker secret (wrangler secret put / .dev.vars).
+export type Bindings = CloudflareBindings & { GEMINI_API_KEY?: string };
+export type AuthEnv = { Bindings: Bindings; Variables: { user: AuthUser } };
 
 // Rejects the request with 401 unless it carries a valid personal key.
 export const requireUser: MiddlewareHandler<AuthEnv> = async (c, next) => {

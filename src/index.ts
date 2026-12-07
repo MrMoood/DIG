@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { requireUser, type AuthEnv } from "./auth";
+import { capture } from "./capture/route";
 
 const app = new Hono<AuthEnv>();
 
@@ -14,5 +15,7 @@ app.get("/api/me", (c) => {
       : null,
   });
 });
+
+app.route("/api/capture", capture);
 
 export default app;
