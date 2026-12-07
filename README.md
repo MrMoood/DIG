@@ -24,6 +24,19 @@ npx wrangler d1 migrations apply digbot-db --local
 npx wrangler d1 migrations apply digbot-db --remote
 ```
 
+## Personal key
+
+Create a user, its "Inbox" crate and a personal key (printed once, never
+stored; only its SHA-256 hash goes in the database):
+
+```txt
+node scripts/create-user.mjs --name <name> --local
+node scripts/create-user.mjs --name <name> --remote
+```
+
+API calls send `Authorization: Bearer <key>`. `GET /api/me` returns the
+user's name and active crate. Run tests with `npm test`.
+
 ## Development
 
 ```txt
