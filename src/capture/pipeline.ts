@@ -94,6 +94,10 @@ async function extract(input: CaptureInput, url: string | null, deps: Deps): Pro
 export async function processCapture(user: AuthUser, input: CaptureInput, deps: Deps): Promise<CaptureResult> {
   const { db } = deps;
   const url = input.url?.trim() || findUrl(input.text);
+  // A shared link wins over an image: when the Shortcut shares a Spotify or
+  // YouTube link, "Get Images from Input" also pulls the page's artwork, which
+  // carries no song text. The link's page data is the reliable source.
+  if (url && input.image) input = { ...input, image: null };
   const sourceType = sourceTypeFor(input, url);
 
   // 1. Never lose input: store the raw capture first (images are not stored).
@@ -153,6 +157,9 @@ export async function processCapture(user: AuthUser, input: CaptureInput, deps: 
       .first<{ id: number }>();
     saved.push({ id: row!.id, title: placeholder, artist: null, version: null, confidence: null, needs_review: true, review_reason: "no_match", duplicate_of: null });
   }
+
+  // Shows up in Workers logs (wrangler tail / dashboard). No user content.
+  console.log(JSON.stringify({ capture_id: captureId, source_type: sourceType, found: found.length, error }));
 
   await db
     .prepare("UPDATE captures SET status = ?, error = ? WHERE id = ?")

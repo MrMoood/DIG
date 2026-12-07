@@ -210,6 +210,24 @@ describe("processCapture", () => {
     expect(low.songs[0].review_reason).toBe("low_confidence");
   });
 
+  it("prefers a shared link over an image (Shortcut artwork)", async () => {
+    const { db, captures } = fakeDb();
+    const fetchFn = vi.fn(async (u: string) =>
+      u.includes("generativelanguage")
+        ? new Response(JSON.stringify(geminiBody([{ title: "Glue", artist: "Bicep", version: null, confidence: 0.95 }])))
+        : new Response(`<meta property="og:title" content="Glue">`),
+    ) as unknown as typeof fetch;
+    const r = await processCapture(
+      user,
+      { text: "https://open.spotify.com/track/abc", image: { mimeType: "image/jpeg", base64: "AAAA" } },
+      { db, geminiKey: "k", fetchFn },
+    );
+    expect(captures[0].args[3]).toBe("link");
+    const geminiCall = (fetchFn as any).mock.calls.find((c: any[]) => String(c[0]).includes("generativelanguage"));
+    expect(geminiCall[1].body).not.toContain("inline_data");
+    expect(r.message).toBe("Saved to Inbox: Glue – Bicep");
+  });
+
   it("keeps a no_match placeholder when extraction fails", async () => {
     const { db, captures } = fakeDb();
     const r = await processCapture(user, { text: "what was that song" }, { db }); // no Gemini key
