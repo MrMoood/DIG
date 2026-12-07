@@ -115,6 +115,16 @@ export async function processCapture(user: AuthUser, input: CaptureInput, deps: 
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
   }
+  // Image read failed or found nothing, but text came with it (the Shortcut
+  // sends Shortcut Input as text too): try the text on its own.
+  if (found.length === 0 && input.image && input.text?.trim()) {
+    try {
+      found = await extract({ text: input.text }, url, deps);
+      if (found.length) error = null;
+    } catch {
+      // keep the first error
+    }
+  }
 
   // 3. Save. Nothing found (or extraction failed) -> one placeholder song in
   //    Needs review with review_reason 'no_match', so the review queue only

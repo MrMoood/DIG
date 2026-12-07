@@ -1,4 +1,6 @@
-import { GEMINI_ENDPOINT, GEMINI_MODEL, GEMINI_TIMEOUT_MS } from "../config";
+import { GEMINI_ENDPOINT, GEMINI_MODEL, GEMINI_TIMEOUT_MS, RETRY_DELAYS_MS } from "../config";
+
+const RETRY_STATUS = new Set([429, 500, 502, 503, 504]);
 
 export type ExtractedSong = {
   title: string;
@@ -81,16 +83,24 @@ export async function extractWithGemini(
   fetchFn: typeof fetch = fetch,
   model = GEMINI_MODEL,
 ): Promise<ExtractedSong[]> {
-  const res = await fetchFn(GEMINI_ENDPOINT(model), {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: INSTRUCTIONS }] },
-      contents: [{ role: "user", parts: parts(input) }],
-      generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.1 },
-    }),
-    signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: INSTRUCTIONS }] },
+    contents: [{ role: "user", parts: parts(input) }],
+    generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.1 },
   });
-  if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
-  return parseGeminiSongs(await res.json());
+  // Gemini's free tier sometimes answers 503 (overloaded) or 429/500: retry
+  // with a short backoff before giving up.
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetchFn(GEMINI_ENDPOINT(model), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      body,
+      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+    });
+    if (res.ok) return parseGeminiSongs(await res.json());
+    if (!RETRY_STATUS.has(res.status) || attempt >= RETRY_DELAYS_MS.length) {
+      throw new Error(`Gemini HTTP ${res.status}`);
+    }
+    await new Promise((r) => setTimeout(r, RETRY_DELAYS_MS[attempt]));
+  }
 }

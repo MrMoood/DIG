@@ -4,6 +4,8 @@ export const GEMINI_MODEL = "gemini-3.5-flash-lite";
 export const GEMINI_ENDPOINT = (model: string) =>
   `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 export const GEMINI_TIMEOUT_MS = 20_000;
+// Waits between retries on temporary Gemini errors (503 overloaded, 429...).
+export const RETRY_DELAYS_MS = [1_000, 3_000];
 
 // Songs below this confidence are saved but flagged for review (CAP-7).
 export const REVIEW_THRESHOLD = 0.7;

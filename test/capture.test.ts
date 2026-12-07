@@ -118,9 +118,28 @@ describe("gemini", () => {
     expect(JSON.parse(init.body).generationConfig.responseMimeType).toBe("application/json");
   });
 
-  it("throws on HTTP errors", async () => {
-    const fetchFn = vi.fn(async () => new Response("no", { status: 429 })) as unknown as typeof fetch;
-    await expect(extractWithGemini({ kind: "text", text: "hi" }, "k", fetchFn)).rejects.toThrow("429");
+  it("throws on non-retryable HTTP errors", async () => {
+    const fetchFn = vi.fn(async () => new Response("no", { status: 400 })) as unknown as typeof fetch;
+    await expect(extractWithGemini({ kind: "text", text: "hi" }, "k", fetchFn)).rejects.toThrow("400");
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries temporary errors like 503", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const fetchFn = vi.fn(async () =>
+      ++calls < 3 ? new Response("busy", { status: 503 }) : new Response(JSON.stringify(geminiBody([{ title: "Glue", artist: "Bicep", version: null, confidence: 0.9 }]))),
+    ) as unknown as typeof fetch;
+    const p = extractWithGemini({ kind: "text", text: "hi" }, "k", fetchFn);
+    await vi.runAllTimersAsync();
+    expect((await p)[0].title).toBe("Glue");
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+
+    calls = -10; // keeps failing: gives up after the retries
+    const q = extractWithGemini({ kind: "text", text: "hi" }, "k", fetchFn).catch((e) => e);
+    await vi.runAllTimersAsync();
+    expect(String(await q)).toContain("503");
+    vi.useRealTimers();
   });
 });
 
@@ -225,6 +244,14 @@ describe("processCapture", () => {
     expect(captures[0].args[3]).toBe("link");
     const geminiCall = (fetchFn as any).mock.calls.find((c: any[]) => String(c[0]).includes("generativelanguage"));
     expect(geminiCall[1].body).not.toContain("inline_data");
+    expect(r.message).toBe("Saved to Inbox: Glue – Bicep");
+  });
+
+  it("falls back to the text when the image yields nothing", async () => {
+    const { db } = fakeDb();
+    const r = await processCapture(user, { text: "Bicep - Glue", image: { mimeType: "image/png", base64: "AAAA" } }, {
+      db, geminiKey: "k", fetchFn: vi.fn(async () => new Response(JSON.stringify(geminiBody([])))) as unknown as typeof fetch,
+    });
     expect(r.message).toBe("Saved to Inbox: Glue – Bicep");
   });
 
